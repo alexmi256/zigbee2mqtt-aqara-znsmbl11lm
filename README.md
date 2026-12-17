@@ -37,7 +37,14 @@ appVersion 24**:
 | `0x00FA` | readable | bool `0` |
 | `0x00FE` | readable | empty string |
 | `0x00FF` | readable | empty octet string |
+| `0x00E4`, `0x00FC` | write-only (read → `WRITE_ONLY` 143) | exist but cannot be read |
 
+- All readable unknown attributes above were re-read with a body on the belt (presence `1`,
+  streaming active): every value was **identical** to the off-body baseline, including the
+  `0x0006`/`0x0007` buffers (`84 1f 13 51 dc 63 eb 74 86 b2 9b 23 23 74 68 a3`, `00 00 00 00 1b ad 26 e1`).
+- The periodic `0x00F7` TLV blob (tags 3,5,8,10,12,13,16,17) is mostly constant, but **tag 13
+  (0x0d)** was `2` in both captures taken while a body was on the belt and `0` in all five
+  off-body captures — it may encode in-bed/awake state (n=2, unconfirmed).
 - All attribute reports from this device arrive **without** the manufacturer-specific frame bit
   (unlike many Aqara devices).
 - No heart-rate / respiratory-rate / sleep-state attributes were found anywhere in 0xFCC0 on
