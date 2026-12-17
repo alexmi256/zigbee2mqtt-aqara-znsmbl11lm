@@ -1,0 +1,72 @@
+# Aqara ZNSMBL11LM — Zigbee2MQTT external converter
+
+External converter for the **Aqara Smart Sleep Monitoring Belt** (model `ZNSMBL11LM`, Zigbee
+model ID `lumi.lunar.acn01`).
+
+> Status: work in progress. Verified on firmware **appVersion 24** (dateCode `20200819`) with
+> Zigbee2MQTT 2.14.4 / zigbee-herdsman-converters 26.139.0. See *Firmware discrepancy* below.
+
+## Firmware discrepancy (important)
+
+The only public Zigbee2MQTT device-support report ([Koenkk/zigbee2mqtt#31829](https://github.com/Koenkk/zigbee2mqtt/issues/31829),
+closed as stale — "not planned") documents a set of `manuSpecificLumi` (0xFCC0) attributes that
+it says were captured from a unit reporting **appVersion 31**. That map is **not valid for
+appVersion 24**:
+
+- A full read scan of 0xFCC0 attributes `0x0000`–`0x05FF` (with and without manufacturer code
+  `0x115F`, idle and during an active streaming session) on appVersion 24 found **no**
+  attributes at `0x01A0`–`0x01A7` (heart rate, respiratory rate, sleep state, thresholds) or
+  `0x00DF`; every one answers ZCL `UNSUPPORTED_ATTRIBUTE` (134).
+- What appVersion 24 actually exposes on 0xFCC0:
+
+| Attribute | Status on fw 24 | Value / notes |
+|---|---|---|
+| `0x0122` | report-only (read → `FAILURE`) | Presence / in-bed: `1` while body contact, `0` after release; reported on transition |
+| `0x00F7` | report-only (read → `FAILURE`) | LUMI TLV heartbeat blob, reported every ~5m17s and around sessions |
+| `0xFFF2` | report-only | Octet-string streaming payload every 6 s while body contact (session start/stream/end) — not decoded yet |
+| `0x0134` | report-only (read → `FAILURE`) | unknown |
+| `0x0120` | readable | uint8, `4` (static, unknown meaning) |
+| `0x0121` | readable | uint8, `2` (static) |
+| `0x0123` | readable | uint8, `4` (static) |
+| `0x0124` | readable | uint8, `3` (static) |
+| `0x0131` | readable | uint8, `3` (static) |
+| `0x0132` | readable | uint8, `1` (static; possibly the "reporting mode" setting) |
+| `0x0133` | readable | uint8, `1` (static) |
+| `0x0006` | readable | octet string (16 bytes) |
+| `0x0007` | readable | octet string (8 bytes) |
+| `0x00FA` | readable | bool `0` |
+| `0x00FE` | readable | empty string |
+| `0x00FF` | readable | empty octet string |
+
+- All attribute reports from this device arrive **without** the manufacturer-specific frame bit
+  (unlike many Aqara devices).
+
+The converter defines the appVersion 31 attributes (from #31829) as well so a newer-firmware
+unit can produce heart rate / respiratory rate / sleep state / thresholds, but on appVersion 24
+the only populated entity will be `occupancy`.
+
+## Installation (external converter)
+
+Copy `lunar.js` into the Zigbee2MQTT data directory's `external_converters/` folder
+(e.g. `/config/zigbee2mqtt/external_converters/lunar.js` on the Home Assistant add-on) and
+restart Zigbee2MQTT. It can also be hot-loaded without restarting:
+
+```sh
+mosquitto_pub -t zigbee2mqtt/bridge/request/converter/save \
+  -m "$(jq -n --rawfile code lunar.js '{name:"lunar.js", code:$code}')"
+```
+
+## Captures
+
+- `captures/fw24-session-2026-12-17.txt` — raw attribute reports from one 3-minute session
+  (presence transition, 0x00F7 blob, 0xFFF2 stream frames).
+- `docs/fff2-notes.md` — what is known about the 0xFFF2 frame layout so far.
+
+## References
+
+- https://zigbee.blakadder.com/Aqara_ZNSMBL11LM.html
+- https://github.com/Koenkk/zigbee2mqtt/issues/31829
+- Aqara LANLink device catalogue for the hub-side view of the same device:
+  https://github.com/absent42/Aqara-LANLink/blob/main/docs/catalogue/by-model/lunar_acn01.md
+- 0xFFF2 framing documented for Aqara FP1 (same outer envelope):
+  https://github.com/dresden-elektronik/deconz-rest-plugin/issues/5928
