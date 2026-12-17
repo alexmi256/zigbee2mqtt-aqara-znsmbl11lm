@@ -40,10 +40,16 @@ appVersion 24**:
 
 - All attribute reports from this device arrive **without** the manufacturer-specific frame bit
   (unlike many Aqara devices).
+- No heart-rate / respiratory-rate / sleep-state attributes were found anywhere in 0xFCC0 on
+  appVersion 24. The `0xFFF2` stream is the only remaining candidate and is **not decoded**;
+  a heart-rate hypothesis for its `d4` byte was tested against a chest HR monitor (rest
+  90→54 bpm and post-exercise 145→75 bpm sessions showed the identical 71→58 decay of `d4`)
+  and rejected.
 
 The converter defines the appVersion 31 attributes (from #31829) as well so a newer-firmware
 unit can produce heart rate / respiratory rate / sleep state / thresholds, but on appVersion 24
-the only populated entity will be `occupancy`.
+the only populated entity will be `occupancy` (verified: `true` on body contact, `false` on
+release).
 
 ## Installation (external converter)
 

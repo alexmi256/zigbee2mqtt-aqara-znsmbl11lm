@@ -36,8 +36,11 @@ movement was observed on appVersion 31 only).
 
 Layout is not decoded yet. Observations from two sessions (27 + 27 frames):
 
-- One byte looks heart-rate-like: 60–74 throughout, stable around 71, drifting to 60–61 near
- session end. *(Hypothesis — not yet validated against a measured heart rate.)*
+- One byte (`d4`, offset 4 of the inner payload) moves in the 55–81 range. It was initially a
+  heart-rate candidate (60–74, settling toward ~58 in a resting session), but a validation
+  against a chest HR monitor ruled that out: in a session starting at 90 bpm falling to 54 bpm
+  and another starting at 145 bpm (after exercise) falling to 75 bpm, `d4` followed the *same*
+  71→58/71→55→81 trajectory. It is a time-on-belt/status-like value, not heart rate.
 - Two distinct tail patterns appear within a session ("phase 1" ~ first 90–130 s while active
   movement/contact changes, then "phase 2"): phase 1 contains a fixed `02 57` pair and larger
   values; phase 2 contains chains of small numbers and values around 0x3e–0x6b. The trigger for
@@ -45,8 +48,9 @@ Layout is not decoded yet. Observations from two sessions (27 + 27 frames):
 - One byte is 1 during phase 1 and 0 during phase 2; another is 0 during phase 2.
 - Nothing resembling `0x01A0`..`0x01A7` attribute reports is sent separately on fw 24.
 
-If the heart-rate hypothesis can be confirmed (e.g. exercising before a session raises the
-field), the converter can expose `heart_rate` by parsing this stream. Help wanted on the rest.
+Heart rate / respiratory rate / sleep state are not available as separate attributes on
+firmware 24. Whether they are encoded in this stream (or only computed by the Aqara hub/app) is
+still open — help wanted.
 
 ## How to capture
 
