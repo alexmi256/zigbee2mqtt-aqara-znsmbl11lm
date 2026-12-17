@@ -76,3 +76,6 @@ mosquitto_pub -t zigbee2mqtt/bridge/request/converter/save \
   https://github.com/absent42/Aqara-LANLink/blob/main/docs/catalogue/by-model/lunar_acn01.md
 - 0xFFF2 framing documented for Aqara FP1 (same outer envelope):
   https://github.com/dresden-elektronik/deconz-rest-plugin/issues/5928
+- Homey "Aqara Community App" (ai.zigbee.aqara v2.2.0) lunar driver analysis — it only
+  subscribes to 0x0122 / 0x01A6 / 0x01A7 (no FFF2 decode):
+  [docs/homey-app-analysis.md](docs/homey-app-analysis.md)
