@@ -1,59 +1,74 @@
-# `0xFFF2` streaming payload — working notes (firmware appVersion 24)
+# `0xFFF2` streaming payload — decoded (firmware appVersion 24)
 
-Observed on Aqara ZNSMBL11LM (`lumi.lunar.acn01`), firmware 24, 2026-12-17.
-Attribute reports on `manuSpecificLumi` (0xFCC0), attribute `0xFFF2` (65522), data type 0x41
-(octet string), **without** manufacturer-specific frame header.
+Observed on Aqara ZNSMBL11LM (`lumi.lunar.acn01`), firmware 24, from daytime sessions
+(2026-12-17) and an overnight capture (2026-12-19, 3169 frames). Attribute reports on
+`manuSpecificLumi` (0xFCC0), attribute `0xFFF2` (65522), data type 0x41 (octet string),
+**without** manufacturer-specific frame header.
 
 ## Envelope
 
-Every frame starts with the same outer envelope also used by Aqara FP1 (`lumi.motion.ac01`) for
-its `0xFFF2` packets (see deCONZ issue #5928):
+Outer envelope is the same family as Aqara FP1 (`lumi.motion.ac01`) for its `0xFFF2` packets
+(see deCONZ issue #5928):
 
 ```
-aa 74 <len> 84 <seq> <b> 09 41 <inner_len> <inner...>
- |  |   |    |   |    |  |  |     |
- |  |   |    |   |    |  |  |     +-- inner length (octet-string length of tag 0x09 record)
- |  |   |    |   |    |  +--+-------- TLV: tag 0x09, ZCL type 0x41 (octet string), length
- |  |   |    |   |    +--------------- byte that varies (signed-looking small value; unknown)
- |  |   |    +---+-------------------- frame sequence number, increments by 1 per frame (global)
- |  |   +----------------------------- frame length (total length - 6)
- +--+--------------------------------- magic/header
+aa 74 <len> 84 <seq> <b> 09 41 <innerLen> 00 01 <innerLen-3> 6b <24|26> <ctr u16 BE> <payload...>
+ |  |   |    |   |    |  |  |     |        |                          |    |       |
+ |  |   |    |   |    |  |  |     |        |                          |    |       +-- fields (see below)
+ |  |   |    |   |    |  |  |     |        |                          |    +--------- seconds-like clock counter, +6 per 6 s frame, continues across sessions
+ |  |   |    |   |    |  |  |     |        |                          +------------ 0x24 on 2026-12-17 sessions, 0x26 throughout the 2026-12-19 night (unknown meaning)
+ |  |   |    |   |    |  |  |     |        +--------------------------------------- inner octet-string header, innerLen-3 = payload length
+ |  |   |    |   |    |  |  |     +---------------------------------------------- inner octet string (length innerLen)
+ |  |   |    |   |    +--+--+---------------------------------------------------- TLV: tag 0x09, ZCL type 0x41 (octet string)
+ |  |   |    +---+-------------------------------------------------------------- frame sequence number, increments by 1 per frame, wraps at 256
+ |  |   +----------------------------------------------------------------------- frame length minus 6
+ +--+--------------------------------------------------------------------------- magic
 ```
 
-- `seq` is a global rolling counter across sessions (0x07 at the start of the first capture,
-  0x48 at the end of the second).
-- `<inner>` always starts with `00 01 <n> ...`, where `n = len(inner) - 3`.
-- After the 3-byte inner header, the first four bytes are `6b 24 <ctr_hi> <ctr_lo>`. The
-  16-bit big-endian `ctr` increases by 6 every 6 s report and freezes/resumes across sessions
-  (a seconds-like uptime/clock counter; e.g. 12495, 12501, … → 13179, 13185 …).
-- Session end frames are short: `aa 74 12 84 <seq> <b> 09 41 0f 00 01 0c 6b 24 <ctr> 00…00`.
+- `seq` increments by 1 across sessions (no gaps observed over the night).
+- Session-end frames are short (total length 18): `aa 74 12 84 <seq> <b> 09 41 0f 00 01 0c
+  6b <24|26> <ctr> 00…00`; payload is 12 bytes and heart rate = 0.
+- Frame length is not a reliable activity signal (the issue's "length 48 = movement" does not
+  hold on fw 24).
 
-Measured frame lengths over 66 frames: 24 (session end, ×2), 38–57 during streaming (most
-38–49). Length is not a reliable movement signal on fw 24 (the issue's note about length 48 =
-movement was observed on appVersion 31 only).
+## Decoded payload fields (offsets into payload, i.e. after `6b <mode> <ctr 2B>`)
 
-## Inner payload (after `00 01 <n> 6b 24 <ctr 2B>`)
+| Offset | Type | Meaning | Evidence |
+|---|---|---|---|
+| 4 | uint8 | **heart rate** (bpm) | overnight: 55–85, mean 60.9, median 60, smooth (mostly 0–3 bpm steps), transient peaks 75–85; daytime: 61–74 with physical activity |
+| 5 | uint8 | movement value (0 otherwise; 17–53 observed when offset 8 = 1) | always 0 on 3001 of 3120 still frames; nonzero exactly when offset 8 = 1 |
+| 6 | uint8 | **respiratory rate** in top 5 bits: `RR = byte >> 3`; low 3 bits = `0b001` on every observed frame | overnight: 10–23, mean 14.0, median 14, histogram peaks 12–15; daytime rest 15–18 |
+| 8 | uint8 | movement flag: `1` on frames carrying a movement value in offset 5, `0` otherwise | 119/3120 frames (3.8%), 65 episodes; mean HR 62.3 vs 60.8 and RR 14.6 vs 14.0 on these frames |
+| 9 | uint8 | unknown, 5–9 mostly (overnight) | |
+| 10+ | var | unknown record list (see below) | |
 
-Layout is not decoded yet. Observations from two sessions (27 + 27 frames):
+Validation caveat: the heart-rate field was earlier briefly "ruled out" against a chest-strap
+HR monitor (short sessions; the device value is clearly a smoothed estimate that does not
+track a strap beat-for-beat). The overnight data is what makes heart rate + respiratory rate
+convincing: a 6-hour in-bed recording gives physiological sleeping values (HR ~60, RR ~14),
+smooth sequences, and small rises during movement frames. Treat it as an estimate, not a
+medical-grade reading.
 
-- One byte (`d4`, offset 4 of the inner payload) moves in the 55–81 range. It was initially a
-  heart-rate candidate (60–74, settling toward ~58 in a resting session), but a validation
-  against a chest HR monitor ruled that out: in a session starting at 90 bpm falling to 54 bpm
-  and another starting at 145 bpm (after exercise) falling to 75 bpm, `d4` followed the *same*
-  71→58/71→55→81 trajectory. It is a time-on-belt/status-like value, not heart rate.
-- Two distinct tail patterns appear within a session ("phase 1" ~ first 90–130 s while active
-  movement/contact changes, then "phase 2"): phase 1 contains a fixed `02 57` pair and larger
-  values; phase 2 contains chains of small numbers and values around 0x3e–0x6b. The trigger for
-  the transition is unknown (movement/contact flag, settling, acquisition phase?).
-- One byte is 1 during phase 1 and 0 during phase 2; another is 0 during phase 2.
-- Nothing resembling `0x01A0`..`0x01A7` attribute reports is sent separately on fw 24.
+## Tail records
 
-Heart rate / respiratory rate / sleep state are not available as separate attributes on
-firmware 24. Whether they are encoded in this stream (or only computed by the Aqara hub/app) is
-still open — help wanted.
+`payload` after offset ~10 is a sequence of varying records; lengths 24–41 bytes. Two recurring
+patterns were seen (not decoded): short/short `[small][value]`-like pairs and longer blocks.
+Records differ between "settling" and "steady" phases of a session. No checksums are present in
+the frame header positions tested.
+
+## Related: `0x00F7` periodic TLV blob (attribute 247)
+
+Reported every ~5m15–5m20s. 68 reports captured overnight, TLV (tag, type, value):
+
+- tag 3 = 24 (int8; was 28 on 2026-12-17)
+- tag 5 = 87 (uint16; was 86)
+- tag 8 = 280 (uint16)
+- tag 10 = 0 (uint16; was 113 on 2026-12-17)
+- tag 12 = 20 (uint8)
+- **tag 13 = 2 in all 58 reports taken while a body was on the belt, 0 in all 10 reports while off** (also matched earlier daytime sessions: 2 on-body, 0 off-body) — an in-bed/awake state-like flag; seconds not capture; value 2 may be "awake/on bed"
+- tag 16 = 1 (uint8), tag 17 = 0 (uint32)
 
 ## How to capture
 
 Set `advanced.log_level: debug` in the Zigbee2MQTT configuration, restart, then read
-`log/<date>/log.log` for `Received Zigbee message from 'Aqara ZNSMBL11LM' … 65522` lines, or
-subscribe to MQTT. Restore `log_level: info` afterwards.
+`log/<date>/log.log` (files rotate at 10 MB: `log2.log` → `log1.log` → `log.log`) for
+`Received Zigbee message from 'Aqara ZNSMBL11LM' … 65522` lines. Restore `log_level: info` afterwards.

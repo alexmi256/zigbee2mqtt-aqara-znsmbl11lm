@@ -47,16 +47,19 @@ appVersion 24**:
   off-body captures — it may encode in-bed/awake state (n=2, unconfirmed).
 - All attribute reports from this device arrive **without** the manufacturer-specific frame bit
   (unlike many Aqara devices).
-- No heart-rate / respiratory-rate / sleep-state attributes were found anywhere in 0xFCC0 on
-  appVersion 24. The `0xFFF2` stream is the only remaining candidate and is **not decoded**;
-  a heart-rate hypothesis for its `d4` byte was tested against a chest HR monitor (rest
-  90→54 bpm and post-exercise 145→75 bpm sessions showed the identical 71→58 decay of `d4`)
-  and rejected.
+- No heart-rate / respiratory-rate / sleep-state **attributes** were found anywhere in 0xFCC0
+  on appVersion 24. Those values are instead carried in the `0xFFF2` stream, decoded from an
+  overnight capture (3169 frames, 2026-12-19): payload offset 4 = heart rate estimate (55–85
+  bpm, mean 60.9), offset 6 `>> 3` = respiratory rate (10–23/min, mean 14.0; low 3 bits always
+  `0b001`), offset 8 = movement flag (with a movement value at offset 5). Details and caveats:
+  [docs/fff2-notes.md](docs/fff2-notes.md).
 
-The converter defines the appVersion 31 attributes (from #31829) as well so a newer-firmware
-unit can produce heart rate / respiratory rate / sleep state / thresholds, but on appVersion 24
-the only populated entity will be `occupancy` (verified: `true` on body contact, `false` on
-release).
+The converter decodes the `0xFFF2` stream on appVersion 24 for `heart_rate` and
+`respiratory_rate`, and defines the appVersion 31 attributes (from #31829) as well so a
+newer-firmware unit can also produce `sleep_state`, the four alarm thresholds and the direct
+HR/RR attributes. On appVersion 24 the entities that receive data are `occupancy` (`true` on
+body contact, `false` on release), `heart_rate` and `respiratory_rate`; `sleep_state` and the
+thresholds stay empty.
 
 ## Installation (external converter)
 

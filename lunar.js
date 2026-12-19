@@ -45,6 +45,28 @@ const NUMERIC_ALIASES = {
     423: 'respirationRate',
 };
 
+
+// 0xFFF2 stream frames (sent every 6 s while the band is in body contact).
+// Observed layout on fw 24:
+//   aa 74 <len> 84 <seq> <b> 09 41 <innerLen> 00 01 <innerLen-3> 6b <24|26> <ctr u16 BE> <payload...>
+// payload[4] = heart rate estimate (bpm), payload[6] = (respiratoryRate << 3) | 1,
+// payload[8] = 1 on frames carrying a movement value in payload[5], 0 otherwise.
+const parseStreamFrame = (buf) => {
+    if (!Buffer.isBuffer(buf) || buf.length < 28) return null;
+    if (buf[0] !== 0xaa || buf[1] !== 0x74 || buf[3] !== 0x84) return null;
+    if (buf[6] !== 0x09 || buf[7] !== 0x41 || buf[8] !== buf.length - 9) return null;
+    const inner = buf.subarray(9);
+    if (inner[0] !== 0x00 || inner[1] !== 0x01 || inner[2] !== inner.length - 3) return null;
+    const d = inner.subarray(3);
+    if (d.length < 16 || d[0] !== 0x6b) return null;
+    const rrRaw = d[6];
+    return {
+        heartRate: d[4],
+        respirationRate: (rrRaw & 7) === 1 ? rrRaw >> 3 : undefined,
+        movement: d[8] === 1,
+    };
+};
+
 const fzLunar = {
     cluster: 'manuSpecificLumi',
     type: ['attributeReport', 'readResponse'],
@@ -58,6 +80,16 @@ const fzLunar = {
             return undefined;
         };
         const p = {};
+        const streamBuf = d[65522];
+        if (Buffer.isBuffer(streamBuf)) {
+            const s = parseStreamFrame(streamBuf);
+            if (s) {
+                if (s.heartRate >= 30 && s.heartRate <= 220) p.heart_rate = s.heartRate;
+                if (s.respirationRate !== undefined && s.respirationRate >= 4 && s.respirationRate <= 40) {
+                    p.respiratory_rate = s.respirationRate;
+                }
+            }
+        }
         const presence = get('lunarPresence');
         if (presence !== undefined) p.occupancy = presence === 1;
         const sleepState = get('sleepState');
@@ -108,8 +140,8 @@ const definition = {
     ],
     exposes: [
         exposes.binary('occupancy', ea.STATE, 'Presence').withDescription('Presence on the band (in bed / body contact)'),
-        exposes.numeric('heart_rate', ea.STATE).withUnit('bpm').withDescription('Heart rate'),
-        exposes.numeric('respiratory_rate', ea.STATE).withUnit('1/min').withDescription('Respiratory rate'),
+        exposes.numeric('heart_rate', ea.STATE).withUnit('bpm').withDescription('Heart rate (bpm; from 0xFFF2 stream on fw 24, or 0x01A6 on fw 31)'),
+        exposes.numeric('respiratory_rate', ea.STATE).withUnit('1/min').withDescription('Respiratory rate (from 0xFFF2 stream on fw 24, or 0x01A7 on fw 31)'),
         exposes.enum('sleep_state', ea.STATE, ['awake', 'asleep']).withDescription('Sleep state'),
         ...thresholdExposes,
     ],
