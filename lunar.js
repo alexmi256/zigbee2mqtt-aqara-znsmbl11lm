@@ -88,6 +88,7 @@ const fzLunar = {
                 if (s.respirationRate !== undefined && s.respirationRate >= 4 && s.respirationRate <= 40) {
                     p.respiratory_rate = s.respirationRate;
                 }
+                p.body_movement = s.movement;
             }
         }
         const presence = get('lunarPresence');
@@ -142,6 +143,7 @@ const definition = {
         exposes.binary('occupancy', ea.STATE, 'Presence').withDescription('Presence on the band (in bed / body contact)'),
         exposes.numeric('heart_rate', ea.STATE).withUnit('bpm').withDescription('Heart rate (bpm; from 0xFFF2 stream on fw 24, or 0x01A6 on fw 31)'),
         exposes.numeric('respiratory_rate', ea.STATE).withUnit('1/min').withDescription('Respiratory rate (from 0xFFF2 stream on fw 24, or 0x01A7 on fw 31)'),
+        exposes.binary('body_movement', ea.STATE).withDescription('Body movement detected in the current 6 s stream report (restlessness)'),
         exposes.enum('sleep_state', ea.STATE, ['awake', 'asleep']).withDescription('Sleep state'),
         ...thresholdExposes,
     ],

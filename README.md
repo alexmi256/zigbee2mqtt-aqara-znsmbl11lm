@@ -56,12 +56,12 @@ appVersion 24**:
   `0b001`), offset 8 = movement flag (with a movement value at offset 5). Details and caveats:
   [docs/fff2-notes.md](docs/fff2-notes.md).
 
-The converter decodes the `0xFFF2` stream on appVersion 24 for `heart_rate` and
-`respiratory_rate`, and defines the appVersion 31 attributes (from #31829) as well so a
+The converter decodes the `0xFFF2` stream on appVersion 24 for `heart_rate`,
+`respiratory_rate` and `body_movement`, and defines the appVersion 31 attributes (from #31829) as well so a
 newer-firmware unit can also produce `sleep_state`, the four alarm thresholds and the direct
 HR/RR attributes. On appVersion 24 the entities that receive data are `occupancy` (`true` on
-body contact, `false` on release), `heart_rate` and `respiratory_rate`; `sleep_state` and the
-thresholds stay empty.
+body contact, `false` on release), `heart_rate`, `respiratory_rate` and `body_movement`;
+`sleep_state` and the thresholds stay empty.
 
 
 ## What you get
@@ -71,6 +71,7 @@ thresholds stay empty.
 | `occupancy` ("in bed") | yes (report) | yes |
 | `heart_rate` (bpm) | yes, decoded from `0xFFF2` stream | yes (`0x01A6` attribute) |
 | `respiratory_rate` (1/min) | yes, decoded from `0xFFF2` stream | yes (`0x01A7` attribute) |
+| `body_movement` (binary, current 6 s report) | yes, decoded from `0xFFF2` flag | untested (same stream family, unknown fw31 layout) |
 | `sleep_state` (awake/asleep) | no (not in fw 24) | yes (`0x01A0` attribute) |
 | `heart_rate_*_threshold`, `respiration_rate_*_threshold` | no (entities stay empty) | yes (`0x01A2`–`0x01A5`) |
 

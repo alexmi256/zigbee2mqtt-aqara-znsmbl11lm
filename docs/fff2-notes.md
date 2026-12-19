@@ -38,6 +38,8 @@ aa 74 <len> 84 <seq> <b> 09 41 <innerLen> 00 01 <innerLen-3> 6b <24|26> <ctr u16
 | 5 | uint8 | movement value (0 otherwise; 17–53 observed when offset 8 = 1) | always 0 on 3001 of 3120 still frames; nonzero exactly when offset 8 = 1 |
 | 6 | uint8 | **respiratory rate** in top 5 bits: `RR = byte >> 3`; low 3 bits = `0b001` on every observed frame | overnight: 10–23, mean 14.0, median 14, histogram peaks 12–15; daytime rest 15–18 |
 | 8 | uint8 | movement flag: `1` on frames carrying a movement value in offset 5, `0` otherwise | 119/3120 frames (3.8%), 65 episodes; mean HR 62.3 vs 60.8 and RR 14.6 vs 14.0 on these frames |
+
+In the converter, offset 8 is published as binary `body_movement` (`true`/`false`) on every 6 s frame while the band is in body contact.
 | 9 | uint8 | unknown, 5–9 mostly (overnight) | |
 | 10+ | var | unknown record list (see below) | |
 
