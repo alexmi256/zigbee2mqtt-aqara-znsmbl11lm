@@ -3,8 +3,9 @@
 External converter for the **Aqara Smart Sleep Monitoring Belt** (model `ZNSMBL11LM`, Zigbee
 model ID `lumi.lunar.acn01`).
 
-> Status: work in progress. Verified on firmware **appVersion 24** (dateCode `20200819`) with
-> Zigbee2MQTT 2.14.4 / zigbee-herdsman-converters 26.139.0. See *Firmware discrepancy* below.
+> Verified on firmware **appVersion 24** (dateCode `20200819`) with Zigbee2MQTT 2.14.4 /
+> zigbee-herdsman-converters 26.139.0. Firmware 31 attribute support is implemented from
+> upstream issue #31829 but untested on a fw 31 unit. See *Firmware discrepancy* below.
 
 ## Firmware discrepancy (important)
 
@@ -23,7 +24,7 @@ appVersion 24**:
 |---|---|---|
 | `0x0122` | report-only (read → `FAILURE`) | Presence / in-bed: `1` while body contact, `0` after release; reported on transition |
 | `0x00F7` | report-only (read → `FAILURE`) | LUMI TLV heartbeat blob, reported every ~5m17s and around sessions |
-| `0xFFF2` | report-only | Octet-string streaming payload every 6 s while body contact (session start/stream/end) — not decoded yet |
+| `0xFFF2` | report-only | Octet-string streaming payload every 6 s while body contact; decoded — see `docs/fff2-notes.md` |
 | `0x0134` | report-only (read → `FAILURE`) | unknown |
 | `0x0120` | readable | uint8, `4` (static, unknown meaning) |
 | `0x0121` | readable | uint8, `2` (static) |
@@ -43,8 +44,9 @@ appVersion 24**:
   streaming active): every value was **identical** to the off-body baseline, including the
   `0x0006`/`0x0007` buffers (`84 1f 13 51 dc 63 eb 74 86 b2 9b 23 23 74 68 a3`, `00 00 00 00 1b ad 26 e1`).
 - The periodic `0x00F7` TLV blob (tags 3,5,8,10,12,13,16,17) is mostly constant, but **tag 13
-  (0x0d)** was `2` in both captures taken while a body was on the belt and `0` in all five
-  off-body captures — it may encode in-bed/awake state (n=2, unconfirmed).
+  (0x0d)** was `2` in all 58 reports taken while a body was on the belt and `0` in all 10
+  off-body reports of the overnight capture — likely an in-bed/awake flag (arrives only every
+  ~5 min).
 - All attribute reports from this device arrive **without** the manufacturer-specific frame bit
   (unlike many Aqara devices).
 - No heart-rate / respiratory-rate / sleep-state **attributes** were found anywhere in 0xFCC0
@@ -61,6 +63,20 @@ HR/RR attributes. On appVersion 24 the entities that receive data are `occupancy
 body contact, `false` on release), `heart_rate` and `respiratory_rate`; `sleep_state` and the
 thresholds stay empty.
 
+
+## What you get
+
+| Entity | appVersion 24 | appVersion 31 |
+|---|---|---|
+| `occupancy` ("in bed") | yes (report) | yes |
+| `heart_rate` (bpm) | yes, decoded from `0xFFF2` stream | yes (`0x01A6` attribute) |
+| `respiratory_rate` (1/min) | yes, decoded from `0xFFF2` stream | yes (`0x01A7` attribute) |
+| `sleep_state` (awake/asleep) | no (not in fw 24) | yes (`0x01A0` attribute) |
+| `heart_rate_*_threshold`, `respiration_rate_*_threshold` | no (entities stay empty) | yes (`0x01A2`–`0x01A5`) |
+
+Updates arrive every 6 s while the band is in body contact. Heart rate and respiratory rate
+are device estimates (smoothed, not medical-grade); see `docs/fff2-notes.md` for the stream layout.
+
 ## Installation (external converter)
 
 Copy `lunar.js` into the Zigbee2MQTT data directory's `external_converters/` folder
@@ -76,7 +92,7 @@ mosquitto_pub -t zigbee2mqtt/bridge/request/converter/save \
 
 - `captures/fw24-session-2026-12-17.txt` — raw attribute reports from one 3-minute session
   (presence transition, 0x00F7 blob, 0xFFF2 stream frames).
-- `docs/fff2-notes.md` — what is known about the 0xFFF2 frame layout so far.
+- `docs/fff2-notes.md` — 0xFFF2 layout and decoded fields (heart rate, respiratory rate, movement).
 
 ## References
 
@@ -89,3 +105,20 @@ mosquitto_pub -t zigbee2mqtt/bridge/request/converter/save \
 - Homey "Aqara Community App" (ai.zigbee.aqara v2.2.0) lunar driver analysis — it only
   subscribes to 0x0122 / 0x01A6 / 0x01A7 (no FFF2 decode):
   [docs/homey-app-analysis.md](docs/homey-app-analysis.md)
+
+## Troubleshooting
+
+- Check the Zigbee2MQTT log for `Loaded external converter 'lunar.js'.` — if missing, the file
+  is not in the right folder or has a syntax error.
+- `occupancy`, `heart_rate` and `respiratory_rate` only update while the band detects body
+  contact and sends its 6 s stream; while idle they keep their last value or stay unknown.
+- `sleep_state` and the four threshold numbers are for firmware appVersion 31 units; on
+  appVersion 24 they have no data and reading/writing the attributes is rejected by the device.
+  That is expected, not an installation problem.
+- OTA updates are handled by Zigbee2MQTT itself (image type `0x1288`, manufacturer `0x115F`);
+  `0.0.0_0024` is the newest publicly available firmware.
+
+## Upstream status
+
+This is an external converter, not yet part of zigbee-herdsman-converters. Once included there
+(Zigbee2MQTT release), no manual installation is needed.
